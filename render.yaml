@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: mao-odontologia
+    name: maodental
     runtime: node
     plan: free
     rootDir: backend
