@@ -4,7 +4,11 @@
   "description": "Backend de la página web MAO Odontología Familiar",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js",
+    // Script de backup de la base de datos (manual)
+  "backup": "node scripts/backup.js",
+  // Script de limpieza de datos antiguos (mensual)
+  "limpiar": "node scripts/limpiar-datos.js",
+  "start": "node server.js",
     "dev": "node --watch server.js"
   },
   "keywords": [],

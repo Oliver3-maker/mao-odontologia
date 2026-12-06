@@ -179,9 +179,12 @@ app.get('/api/servicios', (req, res) => {
 app.get('/api/reservas', async (req, res) => {
   const token = req.headers['authorization']?.replace('Bearer ', '');
   if (token !== ADMIN_TOKEN) {
+    console.warn(`⚠️ Intento de acceso no autorizado a /api/reservas desde IP: ${req.ip}`);
     return res.status(401).json({ error: 'No autorizado. Se requiere token de administrador.' });
   }
   try {
+    // Log de auditoría: acceso exitoso
+    console.log(`📋 Acceso a reservas desde IP: ${req.ip} a las ${new Date().toISOString()}`);
     res.json(await listBookings());
   } catch (err) {
     console.error(err);
@@ -296,11 +299,39 @@ app.post('/api/reservas', async (req, res) => {
 
   try {
     const created = await createBooking(booking);
+    console.log(`📅 Nueva reserva: ${name} (${service}) para ${date} ${time} desde IP: ${req.ip}`);
     res.status(201).json({ ok: true, mensaje: 'Reserva creada correctamente.', reserva: created });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'No se pudo guardar la reserva.' });
   }
+});
+
+// Endpoint para derechos ARCO (Ley 19.628)
+app.post('/api/datos-solicitud', async (req, res) => {
+  const { email, tipo, nombre } = req.body;
+
+  // Validaciones básicas
+  if (!email || !nombre) {
+    return res.status(400).json({ error: 'Email y nombre son obligatorios.' });
+  }
+
+  if (!['acceso', 'rectificacion', 'cancelacion', 'oposicion'].includes(tipo?.toLowerCase())) {
+    return res.status(400).json({ 
+      error: 'Tipo de solicitud inválido. Debe ser: acceso, rectificacion, cancelacion u oposicion.' 
+    });
+  }
+
+  // Log de la solicitud
+  console.log(`📧 Solicitud ${tipo.toUpperCase()} recibida de: ${nombre} (${email})`);
+
+  // En producción, esto enviaría un email a la clínica
+  // Por ahora, registramos la solicitud en consola
+  res.json({ 
+    ok: true, 
+    mensaje: `Solicitud de ${tipo} recibida. Te contactaremos en 15 días hábiles al correo proporcionado.`,
+    referencia: `ARCO-${Date.now()}`
+  });
 });
 
 ensureTable().then(() => {
