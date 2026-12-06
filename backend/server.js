@@ -1,3 +1,4 @@
+import helmet from 'helmet';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -10,8 +11,27 @@ const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const ADMIN_TOKEN = process.env.ADMIN_TOKEN || 'mao2026admin';
+// Token de administrador: OBLIGATORIO configurar en entorno (Render)
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN;
+if (!ADMIN_TOKEN) {
+  console.error('❌ ERROR: ADMIN_TOKEN no está configurado.');
+  process.exit(1);
+}
+
+// Rate limiting mejorado: 5 solicitudes por IP cada 15 minutos
 const rateLimit = new Map();
+const RATE_LIMIT_WINDOW = 15 * 60 * 1000;
+const MAX_REQUESTS = 5;
+
+// Limpiar el mapa cada hora
+setInterval(() => {
+  const now = Date.now();
+  for (const [ip, data] of rateLimit.entries()) {
+    if (now - data.timestamp > RATE_LIMIT_WINDOW) {
+      rateLimit.delete(ip);
+    }
+  }
+}, 60 * 60 * 1000);
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -21,6 +41,29 @@ const DATA_FILE = path.join(__dirname, 'data', 'bookings.json');
 
 app.use(cors());
 app.use(express.json());
+
+// Helmet: cabeceras de seguridad (CSP, HSTS, X-Frame-Options, etc.)
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", "https://cdnjs.cloudflare.com", "https://fonts.googleapis.com"],
+      styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdnjs.cloudflare.com"],
+      fontSrc: ["'self'", "https://fonts.gstatic.com"],
+      imgSrc: ["'self'", "data:", "https:"],
+      connectSrc: ["'self'", "https://wa.me"],
+      frameSrc: ["'self'", "https://www.google.com"],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"]
+    }
+  },
+  hsts: {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true
+  }
+}));
 
 const PUBLIC_ASSETS = {
   '/': ['index.html', 'text/html', 'no-cache'],
@@ -51,7 +94,7 @@ let pool = null;
 if (usePostgres) {
   pool = new Pool({
     connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false }
+    ssl: { rejectUnauthorized: true }
   });
 }
 
@@ -149,16 +192,34 @@ app.get('/api/reservas', async (req, res) => {
 const clean = (value) => (typeof value === 'string' ? value.trim() : '');
 
 app.use('/api/reservas', (req, res, next) => {
+  const ip = req.ip;
   const now = Date.now();
-  const last = rateLimit.get(req.ip) || 0;
-  if (now - last < 1000) {
-    return res.status(429).json({ error: 'Demasiadas solicitudes. Espera un momento e intenta de nuevo.' });
+  const data = rateLimit.get(ip) || { count: 0, timestamp: now };
+
+  // Resetear si pasó la ventana de 15 minutos
+  if (now - data.timestamp > RATE_LIMIT_WINDOW) {
+    data.count = 0;
+    data.timestamp = now;
   }
-  rateLimit.set(req.ip, now);
+
+  data.count++;
+  rateLimit.set(ip, data);
+
+  if (data.count > MAX_REQUESTS) {
+    return res.status(429).json({ 
+      error: 'Demasiadas solicitudes. Intenta de nuevo en 15 minutos.' 
+    });
+  }
+
   next();
 });
 
 app.post('/api/reservas', async (req, res) => {
+  // Validar honeypot (anti-bots)
+  if (req.body?.website) {
+    return res.status(400).json({ error: 'Error en el formulario.' });
+  }
+
   const name = clean(req.body?.name);
   const phone = clean(req.body?.phone);
   const email = clean(req.body?.email);
@@ -183,6 +244,42 @@ app.post('/api/reservas', async (req, res) => {
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
     return res.status(400).json({ error: 'La fecha o la hora no tienen un formato válido.' });
+  }
+
+  // Validar consentimiento de privacidad (OBLIGATORIO)
+  const privacyConsent = req.body?.privacyConsent;
+  if (privacyConsent !== true && privacyConsent !== 'true' && privacyConsent !== 'on') {
+    return res.status(400).json({ 
+      error: 'Debes aceptar la Política de Privacidad y los Términos y Condiciones.' 
+    });
+  }
+
+  // Validar que la fecha sea hoy o futura
+  const bookingDate = new Date(date + 'T00:00:00');
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  if (bookingDate < today) {
+    return res.status(400).json({ error: 'La fecha debe ser hoy o futura.' });
+  }
+
+  // Validar que no sea más de 3 meses en el futuro
+  const maxDate = new Date(today);
+  maxDate.setMonth(maxDate.getMonth() + 3);
+  if (bookingDate > maxDate) {
+    return res.status(400).json({ error: 'La fecha no puede ser más de 3 meses en el futuro.' });
+  }
+
+  // Validar hora dentro del rango de atención (10:30 - 19:00)
+  const [hours, minutes] = time.split(':').map(Number);
+  const timeInMinutes = hours * 60 + minutes;
+  if (timeInMinutes < 630 || timeInMinutes > 1140) {
+    return res.status(400).json({ error: 'La hora debe estar entre 10:30 y 19:00.' });
+  }
+
+  // Validar servicio válido
+  const validServices = ['limpieza', 'ortodoncia', 'implantes', 'blanqueamiento', 'endodoncia', 'carillas', 'odontopediatria', 'urgencia', 'consulta'];
+  if (!validServices.includes(service.toLowerCase())) {
+    return res.status(400).json({ error: 'Servicio no válido.' });
   }
 
   const booking = {
