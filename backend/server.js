@@ -10,6 +10,7 @@ const { Pool } = pg;
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const ADMIN_TOKEN = process.env.ADMIN_TOKEN || 'mao2026admin';
 const rateLimit = new Map();
 
 const app = express();
@@ -26,7 +27,9 @@ const PUBLIC_ASSETS = {
   '/index.html': ['index.html', 'text/html', 'no-cache'],
   '/styles.css': ['styles.css', 'text/css', 'public, max-age=31536000, immutable'],
   '/script.js': ['script.js', 'application/javascript', 'public, max-age=31536000, immutable'],
-  '/logo_mao_transparente.png': ['logo_mao_transparente.png', 'image/png', 'public, max-age=31536000, immutable']
+  '/logo_mao_transparente.png': ['logo_mao_transparente.png', 'image/png', 'public, max-age=31536000, immutable'],
+  '/politica-privacidad.html': ['politica-privacidad.html', 'text/html', 'public, max-age=3600'],
+  '/terminos-condiciones.html': ['terminos-condiciones.html', 'text/html', 'public, max-age=3600']
 };
 
 app.get('/imagenes/:file', (req, res) => {
@@ -131,6 +134,10 @@ app.get('/api/servicios', (req, res) => {
 });
 
 app.get('/api/reservas', async (req, res) => {
+  const token = req.headers['authorization']?.replace('Bearer ', '');
+  if (token !== ADMIN_TOKEN) {
+    return res.status(401).json({ error: 'No autorizado. Se requiere token de administrador.' });
+  }
   try {
     res.json(await listBookings());
   } catch (err) {

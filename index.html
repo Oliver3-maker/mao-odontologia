@@ -688,6 +688,12 @@
                                 <label for="message">Comentarios (Opcional)</label>
                                 <textarea id="message" name="message" rows="3" placeholder="¿Algo que debamos saber?"></textarea>
                             </div>
+                            <div class="form-group">
+                                <label class="privacy-consent">
+                                    <input type="checkbox" id="privacyConsent" name="privacyConsent" required>
+                                    <span>He leído y acepto la <a href="politica-privacidad.html" target="_blank">Política de Privacidad</a> y los <a href="terminos-condiciones.html" target="_blank">Términos y Condiciones</a>. Autorizo el tratamiento de mis datos personales para agendar mi cita.</span>
+                                </label>
+                            </div>
                             <div id="formError" class="form-error" role="alert" aria-live="polite"></div>
                             <button type="submit" id="submitBtn" class="btn btn-primary btn-block btn-lg">
                                 <i class="fas fa-calendar-check"></i>
@@ -924,9 +930,12 @@
             </div>
             <div class="footer-bottom">
                 <p>&copy; 2026 MAO Odontología Familiar. Todos los derechos reservados.</p>
+                <div class="footer-disclaimer">
+                    <p>La información de este sitio es orientativa y no reemplaza la consulta profesional presencial.</p>
+                </div>
                 <div class="footer-legal">
-                    <a href="#">Política de Privacidad</a>
-                    <a href="#">Términos y Condiciones</a>
+                    <a href="politica-privacidad.html">Política de Privacidad</a>
+                    <a href="terminos-condiciones.html">Términos y Condiciones</a>
                 </div>
             </div>
         </div>
